@@ -10,12 +10,12 @@
 	"resources": {
 		"credentialDocumentation": [
 			{
-				"url": "https://github.com/ahel-technologies/n8n-nodes-ahel#credentials"
+				"url": "https://github.com/ahel-org/n8n-nodes-ahel#credentials"
 			}
 		],
 		"primaryDocumentation": [
 			{
-				"url": "https://github.com/ahel-technologies/n8n-nodes-ahel#readme"
+				"url": "https://github.com/ahel-org/n8n-nodes-ahel#readme"
 			}
 		],
 		"generic": [

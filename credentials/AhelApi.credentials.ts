@@ -13,7 +13,7 @@ export class AhelApi implements ICredentialType {
 
 	icon: Icon = { light: 'file:../nodes/Ahel/ahel.svg', dark: 'file:../nodes/Ahel/ahel.dark.svg' };
 
-	documentationUrl = 'https://github.com/ahel-technologies/n8n-nodes-ahel#credentials';
+	documentationUrl = 'https://github.com/ahel-org/n8n-nodes-ahel#credentials';
 
 	properties: INodeProperties[] = [
 		{

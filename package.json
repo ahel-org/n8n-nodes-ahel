@@ -21,7 +21,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ahel-technologies/n8n-nodes-ahel.git"
+		"url": "git+https://github.com/ahel-org/n8n-nodes-ahel.git"
 	},
 	"scripts": {
 		"build": "n8n-node build",
