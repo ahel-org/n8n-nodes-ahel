@@ -1,0 +1,253 @@
+{
+  "name": "Ahel: a weekly news digest on your competitors in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "61a8d333-3f6b-5f61-befb-e46924ddef21",
+      "name": "Every Monday at 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Competitors"
+        },
+        "options": {}
+      },
+      "id": "75e5cc6c-17ea-5cf1-aae7-b4bb2f5765a0",
+      "name": "Your competitors",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runList",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.news"
+        },
+        "fieldMapping": "domain",
+        "keepInputFields": true,
+        "parallelRuns": 3,
+        "options": {
+          "maxCostUsd": 0.05,
+          "maxResults": 10,
+          "tag": "competitor-news"
+        }
+      },
+      "id": "ceefdd7e-ebee-59e8-9a58-b825db3b1058",
+      "name": "Recent news for each",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "companies",
+        "options": {}
+      },
+      "id": "33a570a2-6130-5e4b-89aa-cf5aee49d7fd",
+      "name": "Put it together",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "id": "dc87a9c8-e98d-5ee0-a4e8-62b094b91e38",
+      "name": "AI model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a weekly digest of what changed at these competitors, in plain words. One short paragraph per company that had news, newest first; skip companies with none. End with the two things most worth acting on.\n\n{{ JSON.stringify($json.companies.map(c => ({ company: c.domain, news: (c.results || (c.found ? [c] : [])).map(n => ({ headline: n.headline, summary: n.summary, category: n.category, date: n.found_at })) }))) }}"
+      },
+      "id": "a647b228-6d51-5a08-b960-f8d837dd0eea",
+      "name": "Write the digest",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#market"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "e713a90e-1f26-528b-ad05-79e5ffcbfe99",
+      "name": "Post it",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nEvery Monday it reads your competitors from a sheet (a `Competitors` tab with a `domain` column), gets each one's recent news from Ahel (funding, launches, hires, new offices), and an AI model writes one plain digest for Slack.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 540,
+        "color": 4
+      },
+      "id": "be5b55e3-6ab0-5e88-94f4-0747e4264f6a",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nOne news look-up per competitor, capped at $0.05 each in Max Cost per Run; a company with no news is usually free. Ten competitors cost well under a dollar a week. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.",
+        "height": 260,
+        "width": 300
+      },
+      "id": "fb9ac080-f556-5d7c-95cc-4b1b103f3ea0",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday at 8:00": {
+      "main": [
+        [
+          {
+            "node": "Your competitors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your competitors": {
+      "main": [
+        [
+          {
+            "node": "Recent news for each",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent news for each": {
+      "main": [
+        [
+          {
+            "node": "Put it together",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put it together": {
+      "main": [
+        [
+          {
+            "node": "Write the digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the digest": {
+      "main": [
+        [
+          {
+            "node": "Post it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write the digest",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

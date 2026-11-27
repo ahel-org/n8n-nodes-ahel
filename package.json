@@ -1,9 +1,9 @@
 {
 	"name": "n8n-nodes-ahel",
-	"version": "0.1.0",
-	"description": "Ahel for n8n: run pay-per-call data tasks (work emails, EU company register checks, any catalog task) with the exact cost on every item.",
+	"version": "0.2.0",
+	"description": "Ahel for n8n: run Ahel actions and recipes (work emails, company register checks, local business leads, pre-call briefs, any catalog action) with the exact cost on every item.",
 	"license": "MIT",
-	"homepage": "https://ahel.ai/guides/ahel-in-n8n-and-make",
+	"homepage": "https://ahel.ai/catalog",
 	"keywords": [
 		"n8n-community-node-package",
 		"n8n",
@@ -11,6 +11,8 @@
 		"enrichment",
 		"email finder",
 		"company register",
+		"lead generation",
+		"recipes",
 		"pay per call"
 	],
 	"author": {

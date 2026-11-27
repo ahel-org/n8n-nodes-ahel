@@ -1,0 +1,242 @@
+{
+  "name": "Ahel: a pre-call brief in your inbox for every meeting today",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "7e5896d6-f12e-55a3-b240-46f344b9ea93",
+      "name": "Every weekday at 7:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $today }}",
+        "timeMax": "={{ $today.plus({ days: 1 }) }}",
+        "options": {
+          "singleEvents": true
+        }
+      },
+      "id": "bc096aa9-e7a9-5306-99f4-469bce783438",
+      "name": "Today's meetings",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per meeting with someone outside your company.\nconst OWN_DOMAIN = 'yourcompany.com'; // your own email domain\nconst FREE = ['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me'];\nconst out = [];\nfor (const item of $input.all()) {\n  const guest = (item.json.attendees || []).find((a) => {\n    const domain = String(a.email || '').split('@')[1] || '';\n    return domain && domain !== OWN_DOMAIN && !FREE.includes(domain);\n  });\n  if (!guest) continue;\n  out.push({ json: {\n    meeting: item.json.summary,\n    starts: item.json.start?.dateTime || item.json.start?.date,\n    domain: guest.email.split('@')[1],\n    person: guest.displayName || '',\n  } });\n}\nreturn out;\n"
+      },
+      "id": "84b4eb1d-38d3-587d-964e-d92c249cadfc",
+      "name": "Who you are meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "recipe",
+        "operation": "runRecipe",
+        "recipe": "pre-call-brief",
+        "briefDomain": "={{ $json.domain }}",
+        "briefPerson": "={{ $json.person }}",
+        "briefLinkedinUrl": "",
+        "maxTotalCostUsd": 0.25,
+        "recipeOptions": {
+          "waitSeconds": 120
+        }
+      },
+      "id": "4437bfe2-2fcc-58b2-ae1e-abdbef143d18",
+      "name": "Brief the company and the person",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        780,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "id": "3d56c973-761f-5376-9993-fac5cb6b129a",
+      "name": "AI model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a short pre-call brief in plain words, at most 120 words, for the meeting \"{{ $('Who you are meeting').item.json.meeting }}\" at {{ $('Who you are meeting').item.json.starts }}.\n\nCompany: {{ $json.company }} ({{ $json.domain }}), {{ $json.industry }}, {{ $json.employees }} employees, {{ $json.company_country }}. {{ $json.description }}\nPerson: {{ $json.person }}, {{ $json.title }}. {{ $json.headline }}\n\nEnd with three questions worth asking. Say so plainly when something is unknown."
+      },
+      "id": "956b5781-a8dc-59ee-ae2c-8ee3d47abbed",
+      "name": "Write the brief",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "you@example.com",
+        "subject": "=Brief: {{ $('Who you are meeting').item.json.meeting }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "db3fc518-d1a9-5d17-89b7-eebd40e6b02a",
+      "name": "Send it to yourself",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nEvery weekday morning it reads today's meetings, finds the outside company and person in each, and asks Ahel what the company does and who the person is. An AI model turns that into a short brief with three questions, sent to your inbox.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.\n4. Set your own domain in **Who you are meeting** and your address in **Send it to yourself**.",
+        "height": 370,
+        "width": 560,
+        "color": 4
+      },
+      "id": "86202229-9fc0-5549-a743-da2d8c872685",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nOne brief is one company look-up and one person look-up, capped at $0.25 in **Max Total Cost per Run**. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.\n\nThe AI model is billed by its own provider.",
+        "height": 300,
+        "width": 260
+      },
+      "id": "3f70e92f-9321-55b3-b9a0-d56586f6c0e2",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every weekday at 7:30": {
+      "main": [
+        [
+          {
+            "node": "Today's meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Today's meetings": {
+      "main": [
+        [
+          {
+            "node": "Who you are meeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who you are meeting": {
+      "main": [
+        [
+          {
+            "node": "Brief the company and the person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brief the company and the person": {
+      "main": [
+        [
+          {
+            "node": "Write the brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the brief": {
+      "main": [
+        [
+          {
+            "node": "Send it to yourself",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write the brief",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

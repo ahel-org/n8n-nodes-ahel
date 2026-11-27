@@ -2,7 +2,11 @@
 	"node": "n8n-nodes-ahel.ahel",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
-	"categories": ["Data & Storage", "Sales"],
+	"categories": ["Sales", "Marketing & Content", "Data & Storage"],
+	"subcategories": {
+		"Sales": ["Lead Generation", "Lead Enrichment"]
+	},
+	"alias": ["enrichment", "email finder", "company register", "lead list", "recipe", "action", "local leads", "pre-call brief"],
 	"resources": {
 		"credentialDocumentation": [
 			{
@@ -11,7 +15,21 @@
 		],
 		"primaryDocumentation": [
 			{
-				"url": "https://ahel.ai/guides/ahel-in-n8n-and-make"
+				"url": "https://github.com/ahel-technologies/n8n-nodes-ahel#readme"
+			}
+		],
+		"generic": [
+			{
+				"label": "The Ahel Catalog: every action and recipe, with its inputs and price",
+				"url": "https://ahel.ai/catalog"
+			},
+			{
+				"label": "Ahel for AI agents and builders",
+				"url": "https://ahel.ai/agents"
+			},
+			{
+				"label": "Ahel API description (OpenAPI)",
+				"url": "https://ahel.ai/openapi.json"
 			}
 		]
 	}

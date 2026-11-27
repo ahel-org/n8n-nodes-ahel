@@ -1,0 +1,262 @@
+{
+  "name": "Ahel: draft replies to new low Google reviews for a person to approve",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "467d96e8-8a17-563e-a4f0-13aa1b9ad89a",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "place_id",
+              "value": "PASTE_YOUR_GOOGLE_PLACE_ID",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "business",
+              "value": "Your business name",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dffacf8e-f428-5497-8afa-8e28c01a163d",
+      "name": "Your places",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "google.maps.reviews"
+        },
+        "argumentsMode": "fields",
+        "argumentFields": {
+          "field": [
+            {
+              "name": "place_id",
+              "value": "={{ $json.place_id }}"
+            },
+            {
+              "name": "sort",
+              "value": "newest"
+            }
+          ]
+        },
+        "options": {
+          "maxCostUsd": 0.02,
+          "maxResults": 20,
+          "tag": "reviews"
+        }
+      },
+      "id": "7849d0b0-b095-5f24-8409-11f23611b447",
+      "name": "Newest reviews",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reviews from the last two days with 3 stars or less, not yet answered.\nconst since = Date.now() - 2 * 24 * 3600 * 1000;\nconst out = [];\nfor (const item of $input.all()) {\n  const reviews = item.json.results || (item.json.found ? [item.json] : []);\n  for (const r of reviews) {\n    if (Number(r.rating) > 3 || r.owner_response) continue;\n    if (r.published_at && new Date(r.published_at).getTime() < since) continue;\n    out.push({ json: { place: r.place_name || $('Your places').first().json.business, rating: r.rating, text: r.text || '', link: r.review_url || r.place_url || '' } });\n  }\n}\nreturn out;\n"
+      },
+      "id": "5ed4399b-61b1-55fd-8663-acd6a75256c9",
+      "name": "New reviews of 3 stars or less",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "id": "dcdf5425-b646-5722-bc96-4e6fa4a7d38d",
+      "name": "AI model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Draft a short, warm reply from the owner of {{ $json.place }} to this {{ $json.rating }}-star review. Thank them, address the specific point, offer to make it right, and invite them to get in touch. No excuses, no promises you cannot keep, at most 80 words.\n\nReview: {{ $json.text }}"
+      },
+      "id": "900d988f-2442-5d13-9bae-d4f1bc213654",
+      "name": "Draft a reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#reviews"
+        },
+        "text": "=New {{ $('New reviews of 3 stars or less').item.json.rating }}-star review at {{ $('New reviews of 3 stars or less').item.json.place }}:\n> {{ $('New reviews of 3 stars or less').item.json.text }}\n\nSuggested reply (check it, then post it yourself):\n{{ $json.text }}\n{{ $('New reviews of 3 stars or less').item.json.link }}",
+        "otherOptions": {}
+      },
+      "id": "b9f46656-9b3b-57ae-b812-2381b3aca647",
+      "name": "Send for approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nEvery morning Ahel reads the newest Google reviews of your place. Each new review of 3 stars or less gets a reply drafted by an AI model and sent to Slack, where a person checks it and posts it. Nothing is posted for you.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.\n4. Put your Google place id in **Your places** (one item per place).",
+        "height": 340,
+        "width": 560,
+        "color": 4
+      },
+      "id": "2c055607-8f45-5eec-8a3e-2353e77e0d79",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nOne review read per place, capped at $0.02. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.\n\nThe AI model is billed by its own provider.",
+        "height": 230,
+        "width": 300
+      },
+      "id": "939a7da2-9302-59eb-84f8-e1fb24916194",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Your places",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your places": {
+      "main": [
+        [
+          {
+            "node": "Newest reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newest reviews": {
+      "main": [
+        [
+          {
+            "node": "New reviews of 3 stars or less",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New reviews of 3 stars or less": {
+      "main": [
+        [
+          {
+            "node": "Draft a reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft a reply": {
+      "main": [
+        [
+          {
+            "node": "Send for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft a reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

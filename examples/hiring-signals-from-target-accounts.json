@@ -1,0 +1,239 @@
+{
+  "name": "Ahel: hiring signals from your target accounts",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                2
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "21c31c82-4846-5d16-a198-cf1593f14106",
+      "name": "Every week",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        },
+        "options": {}
+      },
+      "id": "30259c81-9b55-5d81-b81d-48099583decb",
+      "name": "Your target accounts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runList",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.jobs"
+        },
+        "fieldMapping": "domain",
+        "keepInputFields": true,
+        "parallelRuns": 3,
+        "options": {
+          "maxCostUsd": 0.05,
+          "maxResults": 50,
+          "tag": "hiring-signals"
+        }
+      },
+      "id": "22f56c75-922f-54d1-a2b4-a4516be6f921",
+      "name": "Open jobs at each",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The roles that tell you an account may need what you sell. Edit these words.\nconst SIGNALS = ['sales', 'revenue operations', 'marketing', 'growth', 'data'];\nconst out = [];\nfor (const item of $input.all()) {\n  const jobs = item.json.results || (item.json.found ? [item.json] : []);\n  for (const job of jobs) {\n    const title = String(job.title || '').toLowerCase();\n    const signal = SIGNALS.find((word) => title.includes(word));\n    if (!signal) continue;\n    out.push({ json: {\n      account: item.json.domain,\n      role: job.title,\n      location: job.location || '',\n      seniority: job.seniority || '',\n      posted: job.posted_at || '',\n      link: job.url || '',\n      signal,\n    } });\n  }\n}\nreturn out;\n"
+      },
+      "id": "7a9801c7-773c-535b-ad42-25d5d80f9a2d",
+      "name": "Keep the roles that matter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Signals"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "a22cb62f-3c55-502c-9d0d-72089abb4d22",
+      "name": "Save the signals",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales"
+        },
+        "text": "={{ $input.all().length }} hiring signals this week: {{ [...new Set($input.all().map(i => i.json.account))].join(', ') }}. Details are in the Signals tab.",
+        "otherOptions": {}
+      },
+      "id": "1412a95d-95b1-5a29-8144-e171c5f90b1d",
+      "name": "Tell the team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1300,
+        220
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nEvery week it checks the open jobs at each of your target accounts (an `Accounts` tab with a `domain` column). Roles that match your words, such as sales or marketing hires, are saved to a `Signals` tab and Slack gets a one-line summary: a reason to reach out this week.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 560,
+        "color": 4
+      },
+      "id": "c91700ee-932c-5e20-a223-bcf035c78161",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nOne job look-up per account, capped at $0.05 each. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.",
+        "height": 200,
+        "width": 300
+      },
+      "id": "6c47f931-3a29-5587-a78b-5fac63fd5288",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every week": {
+      "main": [
+        [
+          {
+            "node": "Your target accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your target accounts": {
+      "main": [
+        [
+          {
+            "node": "Open jobs at each",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open jobs at each": {
+      "main": [
+        [
+          {
+            "node": "Keep the roles that matter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the roles that matter": {
+      "main": [
+        [
+          {
+            "node": "Save the signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the signals": {
+      "main": [
+        [
+          {
+            "node": "Tell the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

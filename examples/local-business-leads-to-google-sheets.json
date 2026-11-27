@@ -1,0 +1,313 @@
+{
+  "name": "Ahel: local business leads with emails into Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Find local business leads",
+        "formDescription": "Name a kind of business and a place. You get each business with its address, phone, website, rating and the emails on its own website.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Kind of business",
+              "placeholder": "dentist",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Place",
+              "placeholder": "Leeds, UK",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "How many",
+              "fieldType": "number",
+              "placeholder": "20"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0fc696ef-25d1-5acb-b02e-9813fdd5a1bb",
+      "name": "Ask what and where",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "recipe",
+        "operation": "runRecipe",
+        "recipe": "local-leads",
+        "what": "={{ $('Ask what and where').item.json['Kind of business'] }}",
+        "where": "={{ $('Ask what and where').item.json['Place'] }}",
+        "count": "={{ Number($('Ask what and where').item.json['How many']) || 20 }}",
+        "recipeQuoteOnly": true,
+        "recipeOptions": {}
+      },
+      "id": "962ed69c-2112-5897-8549-84c226a57272",
+      "name": "Price the run first",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.cost_usd }}",
+              "rightValue": 0.5,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.covered }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8b8fe437-66c0-5a71-abcb-58191f9c7104",
+      "name": "Under your limit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "recipe",
+        "operation": "runRecipe",
+        "recipe": "local-leads",
+        "what": "={{ $('Ask what and where').item.json['Kind of business'] }}",
+        "where": "={{ $('Ask what and where').item.json['Place'] }}",
+        "count": "={{ Number($('Ask what and where').item.json['How many']) || 20 }}",
+        "maxTotalCostUsd": 0.5,
+        "recipeOptions": {
+          "waitSeconds": 600
+        }
+      },
+      "id": "e52fe031-803a-562b-a381-df722d7b8e2e",
+      "name": "Run the recipe",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d68200d0-43b6-5042-8162-50387b2080ec",
+      "name": "Add rows to the sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "text": "={{ $input.all().length }} new leads for {{ $('Ask what and where').first().json['Kind of business'] }} in {{ $('Ask what and where').first().json['Place'] }} are in the sheet. The run cost ${{ $input.first().json.run_cost_usd }}.",
+        "otherOptions": {}
+      },
+      "id": "45952c8f-3822-59e5-b4a6-4521ef896338",
+      "name": "Tell the team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1300,
+        200
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "text": "=Not run: the price was up to ${{ $json.cost_usd }} and the limit is $0.50, or the balance does not cover it. Top up at https://ahel.ai/app/settings/billing or raise the limit.",
+        "otherOptions": {}
+      },
+      "id": "7f139e6f-25d2-5e6d-a98c-d9b302e97e0b",
+      "name": "Say the price was too high",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        780,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nA form asks for a kind of business and a place. Ahel lists the businesses, reads each one's own website for email addresses, and the rows land in your Google Sheet. Slack hears when it is done.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 520,
+        "color": 4
+      },
+      "id": "5297181a-eaca-58b0-a94a-f88d5f6e9d01",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price first\n**Price the run first** asks Ahel for the most this run can cost and runs nothing. **Under your limit?** only lets it through at $0.50 or less, and only when your balance covers it. Change both numbers to your own limit.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "57869b0a-02ff-5825-bd0e-785bc2a6da14",
+      "name": "Note: Price first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## The run\n**Run the recipe** lists the businesses, then reads their websites. It never goes over the cap you set in Max Total Cost. Each row has business, address, phone, website, rating and emails.\n\nSheet: a tab named `Leads`. Columns are created from the rows.",
+        "height": 240,
+        "width": 520
+      },
+      "id": "a82c422a-5fdb-53d4-ba84-43d53c979738",
+      "name": "Note: The run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Ask what and where": {
+      "main": [
+        [
+          {
+            "node": "Price the run first",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Price the run first": {
+      "main": [
+        [
+          {
+            "node": "Under your limit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Under your limit?": {
+      "main": [
+        [
+          {
+            "node": "Run the recipe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Say the price was too high",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run the recipe": {
+      "main": [
+        [
+          {
+            "node": "Add rows to the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add rows to the sheet": {
+      "main": [
+        [
+          {
+            "node": "Tell the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

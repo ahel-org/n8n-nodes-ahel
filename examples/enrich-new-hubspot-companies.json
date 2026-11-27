@@ -1,0 +1,325 @@
+{
+  "name": "Ahel: enrich new HubSpot companies with industry, size and register entry",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "48c93944-4134-5c8a-b162-3866b8c963e1",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "company",
+        "operation": "getRecentlyCreatedUpdated",
+        "returnAll": false,
+        "limit": 50,
+        "additionalFields": {}
+      },
+      "id": "95df4965-f046-5854-b681-fae60389cd41",
+      "name": "Companies created lately",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "company_id",
+              "value": "={{ $json.companyId ?? $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "domain",
+              "value": "={{ $json.properties?.domain?.value ?? $json.properties?.domain ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14bd6d6a-da47-5fda-a82c-1b5a37582160",
+      "name": "Keep the id and the domain",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.domain }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4af80d33-7a4a-5d0a-bcc5-034c4d52fabf",
+      "name": "Only companies with a domain",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "recipe",
+        "operation": "runRecipe",
+        "recipe": "company-list",
+        "companyField": "domain",
+        "countryField": "",
+        "maxTotalCostUsd": 0.5,
+        "recipeOptions": {
+          "waitSeconds": 600
+        }
+      },
+      "id": "73b37a47-c8eb-5888-9a3b-1a92e8649c8b",
+      "name": "Look up each company",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "company",
+        "operation": "update",
+        "companyId": "={{ $json.company_id }}",
+        "updateFields": {
+          "description": "={{ [$json.industry, $json.employees ? $json.employees + ' employees' : '', $json.register_name ? 'Register: ' + $json.register_name + ' ' + ($json.registry_code || '') + ' (' + ($json.status || 'status unknown') + ')' : ''].filter(Boolean).join(' · ') }}"
+        }
+      },
+      "id": "d3e78da0-328b-5fab-85e7-2ac9fc019a3c",
+      "name": "Write it to the company",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.register_match }}",
+              "rightValue": "Name and country",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a83b593a-07c2-557e-b633-d52c97313aad",
+      "name": "Register match unsure",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#crm"
+        },
+        "text": "={{ $input.all().length }} new companies need a look: their register match is not sure. {{ $input.all().map(i => i.json.company).join(', ') }}",
+        "otherOptions": {}
+      },
+      "id": "f3530d1e-001e-5317-a67c-b04478afcb0e",
+      "name": "Ask a person to check",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1560,
+        420
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nEvery morning it takes the companies added to HubSpot lately, looks each one up by its domain (industry, size, country) and matches it in the official business register. The findings go into the company's description, and Slack hears about matches a person should check.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 330,
+        "width": 560,
+        "color": 4
+      },
+      "id": "863d2d0f-2ec1-5987-82e7-2caf59126103",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nThe recipe takes up to 25 companies a run; more run in parts of 25, each capped at $0.50. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.",
+        "height": 200,
+        "width": 420
+      },
+      "id": "08abb118-b442-5495-8b41-ae9ecbee05ce",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your fields\nWriting to Description keeps it safe for every HubSpot account. To fill your own properties (industry, number of employees), add them under Update Fields in **Write it to the company**.",
+        "height": 200,
+        "width": 320,
+        "color": 3
+      },
+      "id": "2acc2d49-7df7-51ae-a14a-a686dbd751e8",
+      "name": "Note: Your fields",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1460,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Companies created lately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Companies created lately": {
+      "main": [
+        [
+          {
+            "node": "Keep the id and the domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the id and the domain": {
+      "main": [
+        [
+          {
+            "node": "Only companies with a domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only companies with a domain": {
+      "main": [
+        [
+          {
+            "node": "Look up each company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look up each company": {
+      "main": [
+        [
+          {
+            "node": "Write it to the company",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Register match unsure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register match unsure": {
+      "main": [
+        [
+          {
+            "node": "Ask a person to check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

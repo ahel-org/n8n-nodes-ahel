@@ -6,9 +6,13 @@ import type { IDataObject } from 'n8n-workflow';
 //   GET  /api/platform/v2/runs/<run id>                    a run that was still going (202)
 //   GET  /api/platform/v2/runs/<run id>/results?raw=0      its rows
 //   GET  /api/platform/v2/capabilities                     registry revision, input schemas
-//   GET  /api/platform/v2/catalog?q=                       catalog search (the task dropdown)
-//   GET  /api/platform/v2/catalog/<id>                     one task: its capability
+//   GET  /api/platform/v2/catalog?q=                       catalog search (the action dropdown)
+//   GET  /api/platform/v2/catalog/<id>                     one action: its capability
 //   POST /api/platform/v2/quotes                           the exact price, nothing held or run
+//   POST /api/platform/v2/recipes/<id>/runs                {inputs}: a recipe's price, nothing run;
+//                                                          {inputs, max_cost_usd}: a run under that cap
+//   POST /api/platform/v2/recipes/<id>/runs/<run id>       moves a recipe run on and answers its steps
+//                                                          and rows (a GET there only reads, never runs)
 //
 // Every request carries the team API key in X-Ahel-Token (the credential adds it).
 // Nothing is priced here: every amount is the API's own.
@@ -133,12 +137,94 @@ export function checkId(id: string): string {
 	const trimmed = id.trim();
 	if (!ID.test(trimmed)) {
 		throw new AhelApiError(
-			`"${id}" is not a task id. Pick a task from the list or type an id such as people.email.find.`,
+			`"${id}" is not an action id. Pick an action from the list or type an id such as people.email.find.`,
 			422,
 			'invalid_arguments',
 		);
 	}
 	return trimmed;
+}
+
+const RECIPE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const RECIPE_RUN_ID = /^[A-Za-z0-9-]{8,64}$/;
+const RECIPE_POLL_MS = 3_000;
+/** The most lines one run of a list recipe takes. */
+export const RECIPE_MAX_LINES = 25;
+
+export function checkRecipeId(id: string): string {
+	const trimmed = String(id ?? '').trim();
+	if (!RECIPE_ID.test(trimmed)) {
+		throw new AhelApiError(`"${id}" is not a recipe id. Pick one from the list or type an id such as company-list.`, 422, 'invalid_arguments');
+	}
+	return trimmed;
+}
+
+export function checkRecipeRunId(id: string): string {
+	const trimmed = String(id ?? '').trim();
+	if (!RECIPE_RUN_ID.test(trimmed)) {
+		throw new AhelApiError(`"${id}" is not a recipe run id: it is the run_id a Run Recipe item carries.`, 422, 'invalid_arguments');
+	}
+	return trimmed;
+}
+
+/** One output item for a recipe quote: each step's most, the total, and whether the balance covers it. */
+export function mapRecipeQuote(recipe: string, body: Json): IDataObject {
+	const quote = isObject(body.quote) ? body.quote : {};
+	const steps = Array.isArray(quote.steps) ? quote.steps.filter(isObject) : [];
+	return {
+		quote_only: true,
+		recipe,
+		cost_usd: toNumber(quote.total_max_usd),
+		steps: steps.map((step) => ({
+			id: str(step.id),
+			title: str(step.title),
+			runs: toNumber(step.runs),
+			max_usd: toNumber(step.max_usd),
+		})),
+		balance_usd: toNumber(quote.balance_usd),
+		covered: quote.covered === true,
+		...(str(quote.top_up_url) ? { top_up_url: str(quote.top_up_url) } : {}),
+		run_id: null,
+	};
+}
+
+/** A recipe run as output items. Split: one item per row, each with the run's
+ *  id, state and total. Not split, or no rows: one item for the whole run. */
+export function recipeItems(view: Json, split = true): IDataObject[] {
+	const rows = Array.isArray(view.rows) ? view.rows.filter(isObject) : [];
+	const steps = Array.isArray(view.steps) ? view.steps.filter(isObject) : [];
+	const meta: IDataObject = {
+		recipe: str(view.recipe),
+		run_id: str(view.run_id),
+		state: str(view.state) ?? 'unknown',
+		run_cost_usd: toNumber(view.total_charged_usd) ?? 0,
+		max_cost_usd: toNumber(view.max_cost_usd),
+	};
+	if (split && rows.length) return rows.map((row, index) => ({ ...(row as IDataObject), ...meta, row_index: index }));
+	return [
+		{
+			...meta,
+			found: rows.length > 0,
+			rows: rows as IDataObject[],
+			steps: steps.map((step) => ({
+				id: str(step.id),
+				title: str(step.title),
+				state: str(step.state),
+				reason: str(step.reason),
+				charged_usd: toNumber(step.charged_usd),
+				done: toNumber(step.done),
+				total: toNumber(step.total),
+			})),
+			...(str(view.next) ? { next: str(view.next) } : {}),
+		},
+	];
+}
+
+/** Splits list lines into runs of at most RECIPE_MAX_LINES. */
+export function chunkLines<T>(lines: T[], size = RECIPE_MAX_LINES): T[][] {
+	const out: T[][] = [];
+	for (let i = 0; i < lines.length; i += size) out.push(lines.slice(i, i + size));
+	return out;
 }
 
 /** GET /api/v1/call/<id>: the request for one run, nothing sent yet. */
@@ -191,9 +277,16 @@ function toNumber(value: unknown): number | null {
 	return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Each row is {data, provenance}; the answer fields are in data. */
+/** Each row is {data, provenance}; the answer fields are in data. Some register
+ *  actions (profile, tax figures, annual figures) wrap them once more, as
+ *  {data: {data: {...}}}: those fields go on the item too, not under `data`. */
 function rowFields(row: unknown): IDataObject {
-	if (isObject(row) && isObject(row.data)) return row.data as IDataObject;
+	if (isObject(row) && isObject(row.data)) {
+		const data = row.data;
+		const keys = Object.keys(data);
+		if (keys.length === 1 && keys[0] === 'data' && isObject(data.data)) return data.data as IDataObject;
+		return data as IDataObject;
+	}
 	return isObject(row) ? (row as IDataObject) : { value: row as IDataObject[string] };
 }
 
@@ -304,9 +397,21 @@ export function parseArgumentsJson(text: unknown): IDataObject {
 		parsed = undefined;
 	}
 	if (!isObject(parsed)) {
-		throw new AhelApiError('Arguments must be a JSON object such as {"name": "Bolt"}.', 422, 'invalid_arguments');
+		throw new AhelApiError('Arguments must be a JSON object such as {"name": "Example Ltd"}.', 422, 'invalid_arguments');
 	}
 	return parsed as IDataObject;
+}
+
+/** A field of an item: "domain", or a dotted path such as "register.registry_number"
+ *  into the answer an earlier step put under one field. A key with a dot in it wins. */
+function fieldValue(item: IDataObject, path: string): unknown {
+	if (path in item) return item[path];
+	let value: unknown = item;
+	for (const part of path.split('.')) {
+		if (!isObject(value)) return undefined;
+		value = value[part];
+	}
+	return value;
 }
 
 /** "full_name=Name, domain" -> {full_name: item.Name, domain: item.domain}; empty: every field. */
@@ -319,7 +424,7 @@ export function rowArguments(item: IDataObject, mapping: string): IDataObject {
 	const out: IDataObject = {};
 	for (const entry of entries) {
 		const [argument, field] = entry.split('=').map((part) => part.trim());
-		const value = item[field || argument];
+		const value = fieldValue(item, field || argument);
 		if (value !== undefined && value !== null && value !== '') out[argument] = value;
 	}
 	return out;
@@ -497,15 +602,65 @@ export class AhelClient {
 		};
 	}
 
-	/** Catalog search for the task dropdown. */
+	/** A recipe's price for these inputs: every step and the total. Nothing is held or run. */
+	async recipeQuote(id: string, inputs: IDataObject): Promise<IDataObject> {
+		const recipe = checkRecipeId(id);
+		const answer = await this.json('POST', `/api/platform/v2/recipes/${encodeURIComponent(recipe)}/runs`, { inputs });
+		return mapRecipeQuote(recipe, answer.body);
+	}
+
+	/** Starts a recipe under a total cap and reads it until it finishes or
+	 *  `waitSeconds` pass. The run key makes a retry answer the same run. */
+	async recipeRun(id: string, inputs: IDataObject, maxCostUsd: number, waitSeconds = 300): Promise<Json> {
+		const recipe = checkRecipeId(id);
+		if (!(maxCostUsd > 0)) {
+			throw new AhelApiError('Set Max Total Cost (USD) above 0: a recipe runs only under a total you set.', 422, 'invalid_arguments');
+		}
+		// A recipe run key is 8 to 64 letters, digits or hyphens.
+		const key = this.options.newKey().replace(/[^A-Za-z0-9-]/g, '-').padEnd(8, '0').slice(0, 64);
+		const started = await this.json(
+			'POST',
+			`/api/platform/v2/recipes/${encodeURIComponent(recipe)}/runs`,
+			{ inputs, max_cost_usd: usdHeader(maxCostUsd), idempotency_key: key },
+			60_000,
+		);
+		return this.recipeWait(recipe, started.body, waitSeconds);
+	}
+
+	/** A recipe run by its id, moved on and read until it finishes or `waitSeconds` pass. */
+	async recipeRead(id: string, runId: string, waitSeconds = 0): Promise<Json> {
+		const recipe = checkRecipeId(id);
+		const run = checkRecipeRunId(runId);
+		const first = await this.json('POST', `/api/platform/v2/recipes/${encodeURIComponent(recipe)}/runs/${encodeURIComponent(run)}`, undefined, 60_000);
+		return this.recipeWait(recipe, first.body, waitSeconds);
+	}
+
+	/** Moves a recipe run on (a POST) while it is still going, and reads it each time. */
+	private async recipeWait(recipe: string, view: Json, waitSeconds: number): Promise<Json> {
+		let current = view;
+		const runId = str(current.run_id);
+		const deadline = this.now() + Math.max(0, waitSeconds) * 1000;
+		while (runId && current.state !== 'finished' && this.now() < deadline) {
+			await this.options.sleep(RECIPE_POLL_MS);
+			current = (
+				await this.json('POST', `/api/platform/v2/recipes/${encodeURIComponent(recipe)}/runs/${encodeURIComponent(runId)}`, undefined, 60_000)
+			).body;
+		}
+		return current;
+	}
+
+	/** Catalog search for the action dropdown. */
 	async search(query: string): Promise<SearchHit[]> {
 		const answer = await this.json('GET', `/api/platform/v2/catalog?${queryString({ q: query.slice(0, 200), limit: 25 })}`);
 		const items = Array.isArray(answer.body.items) ? answer.body.items.filter(isObject) : [];
 		return items.map((item) => {
 			const id = String(item.id);
 			const ready = item.status === 'ready';
-			const price = str(item.price_from);
-			const summary = [str(item.summary), price ? `from ${price}` : null].filter(Boolean).join(' · ');
+			// price_range is the whole range a run can cost; price_from (its low end) is for older servers.
+			const range = str(item.price_range);
+			const lowest = str(item.price_from);
+			const price = range ?? (lowest ? `from ${lowest}` : null);
+			const summary = [str(item.summary), price].filter(Boolean).join(' · ');
 			const webPath = str(item.web_path);
 			return {
 				name: `${str(item.label) ?? id} (${id})${ready ? '' : ` · ${str(item.status_label) ?? 'not ready'}`}`,
@@ -533,6 +688,14 @@ export interface ListRow {
 	options: RunOptions;
 	/** Fields kept from the input item; the answer goes next to them. */
 	base: IDataObject;
+	/** When set, the answer goes under this one field instead of next to the input fields. */
+	answerField?: string;
+}
+
+/** The answer as fields to add to an item: on the item, or under one field. */
+export function placeAnswer(out: IDataObject, answerField?: string): IDataObject {
+	const field = (answerField ?? '').trim();
+	return field ? { [field]: out } : out;
 }
 
 /** Runs `count` rows of a list, `parallel` at a time (1 to 5), each through the
@@ -557,10 +720,10 @@ export async function runRows(
 			if (runFailed(out)) {
 				const message = failureMessage(out);
 				errors.push({ index: i, error: new AhelApiError(message, 0, 'run_failed', str(out.run_id)) });
-				rows[i] = { ...base, ...out, error: message, error_code: 'run_failed' };
+				rows[i] = { ...base, ...placeAnswer(out, row.answerField), error: message, error_code: 'run_failed' };
 				return;
 			}
-			rows[i] = { ...base, ...out };
+			rows[i] = { ...base, ...placeAnswer(out, row.answerField) };
 		} catch (error) {
 			errors.push({ index: i, error: error as Error });
 			rows[i] = {

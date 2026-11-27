@@ -24,7 +24,8 @@ export class AhelApi implements ICredentialType {
 			default: '',
 			required: true,
 			placeholder: 'ahel_tk_...',
-			description: 'A team API key from https://ahel.ai/app/team?tab=keys. New workspaces start with $1 free.',
+			description:
+				'An API key from https://ahel.ai/app/settings/organization?tab=keys (Organization settings, API keys)',
 		},
 		{
 			displayName: 'Base URL',

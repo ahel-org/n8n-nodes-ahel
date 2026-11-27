@@ -1,0 +1,293 @@
+{
+  "name": "Ahel: an AI agent that researches companies with Ahel tools",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "51543955-70fc-5653-a348-b54008f9e13c",
+      "name": "Chat with the agent",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "65477443-4075-564b-bed7-d560aebb5f76"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You research B2B companies for a sales team. Use the tools to look things up; never guess facts. Answer in short plain sentences, then list what you looked up. Each tool call costs a little money, so call a tool only when the answer needs it."
+        }
+      },
+      "id": "c30aa446-e2b2-52f9-9fe0-eb95e526e615",
+      "name": "Research agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "id": "89e11422-66d3-5da3-a8d8-af0bae0c1764",
+      "name": "AI model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fbdaf29f-8f68-5ff0-a0df-fa30cb362164",
+      "name": "Remember the chat",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        300,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Industry, size, country, address and description of a company, from its domain.",
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.enrich"
+        },
+        "argumentsMode": "json",
+        "argumentsJson": "={{ JSON.stringify({ domain: $fromAI('domain', 'The company website domain, such as example.com', 'string') }) }}",
+        "options": {
+          "maxCostUsd": 0.02,
+          "maxResults": 10,
+          "tag": "n8n-agent"
+        }
+      },
+      "id": "89bd97d1-30bc-52d7-98d3-64da9565b895",
+      "name": "Look up a company",
+      "type": "n8n-nodes-ahel.ahelTool",
+      "typeVersion": 1,
+      "position": [
+        480,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Recent news and signals about a company (funding, launches, hires, moves), from its domain.",
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.news"
+        },
+        "argumentsMode": "json",
+        "argumentsJson": "={{ JSON.stringify({ domain: $fromAI('domain', 'The company website domain, such as example.com', 'string') }) }}",
+        "options": {
+          "maxCostUsd": 0.05,
+          "maxResults": 10,
+          "tag": "n8n-agent"
+        }
+      },
+      "id": "5781fc05-b576-5412-ab7d-d78dc3726e61",
+      "name": "Recent company news",
+      "type": "n8n-nodes-ahel.ahelTool",
+      "typeVersion": 1,
+      "position": [
+        660,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "The company's open job postings: title, location, seniority and date, from its domain.",
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.jobs"
+        },
+        "argumentsMode": "json",
+        "argumentsJson": "={{ JSON.stringify({ domain: $fromAI('domain', 'The company website domain, such as example.com', 'string') }) }}",
+        "options": {
+          "maxCostUsd": 0.05,
+          "maxResults": 10,
+          "tag": "n8n-agent"
+        }
+      },
+      "id": "038e09f5-ab7a-510f-9e8c-e7e22abf0903",
+      "name": "Open jobs at a company",
+      "type": "n8n-nodes-ahel.ahelTool",
+      "typeVersion": 1,
+      "position": [
+        840,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "The clean text of one web page, from its full URL.",
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "web.extract"
+        },
+        "argumentsMode": "json",
+        "argumentsJson": "={{ JSON.stringify({ url: $fromAI('url', 'The full address of the page, starting with https://', 'string') }) }}",
+        "options": {
+          "maxCostUsd": 0.01,
+          "maxResults": 10,
+          "tag": "n8n-agent"
+        }
+      },
+      "id": "6d4b5029-931e-5b7b-9b2d-c5b4e245db45",
+      "name": "Read a web page",
+      "type": "n8n-nodes-ahel.ahelTool",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nA chat agent for your sales team. Ask it \"What does example.com do, and are they hiring?\" and it calls Ahel to look the company up, read its news and open jobs, or read a page, then answers in plain words.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.\n4. Add your AI model credential to **AI model**.",
+        "height": 340,
+        "width": 560,
+        "color": 4
+      },
+      "id": "0f62fb4b-3eb6-5527-9c5e-17d7e0cae739",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nEach tool has its own cap under Options, Max Cost per Run: a call priced above it is refused and costs nothing. A company look-up is often free; news and jobs cost a few cents at most. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.",
+        "height": 170,
+        "width": 720
+      },
+      "id": "fb56999e-e55f-51e7-bb50-eb319f5c84a8",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        760
+      ]
+    }
+  ],
+  "connections": {
+    "Look up a company": {
+      "ai_tool": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent company news": {
+      "ai_tool": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open jobs at a company": {
+      "ai_tool": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read a web page": {
+      "ai_tool": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat with the agent": {
+      "main": [
+        [
+          {
+            "node": "Research agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember the chat": {
+      "ai_memory": [
+        [
+          {
+            "node": "Research agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -175,7 +175,7 @@
     },
     {
       "parameters": {
-        "content": "## Check new CRM companies\nPoint your CRM's *company created* webhook (HubSpot workflow, Pipedrive webhook, Attio, a form) at this Webhook with a JSON body `{\"name\": \"Bolt Technology\", \"country\": \"EE\"}`.\n\nAhel looks the name up in the official register for that country (companies.register.search, at most $0.02 a check). An exact match goes to the top branch with the registry code and status; anything else goes to review with up to three candidates. Replace the two Set nodes with your CRM's update node.",
+        "content": "## Check new CRM companies\nPoint your CRM's *company created* webhook (HubSpot workflow, Pipedrive webhook, Attio, a form) at this Webhook with a JSON body `{\"name\": \"Example OÜ\", \"country\": \"EE\"}`.\n\nAhel looks the name up in the official register for that country (companies.register.search, at most $0.02 a check). An exact match goes to the top branch with the registry code and status; anything else goes to review with up to three candidates. Replace the two Set nodes with your CRM's update node.",
         "height": 300,
         "width": 440
       },

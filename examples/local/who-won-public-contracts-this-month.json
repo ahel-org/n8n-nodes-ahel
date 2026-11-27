@@ -1,0 +1,376 @@
+{
+  "name": "Who won public contracts this month",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Who won public contracts this month\nEvery morning at 07:00 (or press **Execute workflow**) this asks Ahel for Estonian public contracts concluded since the 1st of this month whose title or description has your keyword. Each award is kept in the data table **ee_contract_awards** (one row per notice and lot, so the daily re-run only adds new ones), and the last node totals the value won per company.\n\n**Cost per run: $0.004**, one call to `companies.procurement.contracts` (Ahel's own copy of the Estonian procurement register), however many rows come back. A run with no match is free.",
+        "height": 340,
+        "width": 560,
+        "color": 4
+      },
+      "id": "c8a2ec80-8786-5cd2-98fa-71927d8c4852",
+      "name": "Note: what it does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### What to change\n- **keyword**: words in Estonian (the register is in Estonian), e.g. `ehitus` (construction), `tarkvara` (software), `koristus` (cleaning).\n- Or search by CPV code: replace `query` with `\"cpv\": \"45\"` (all construction).\n- **Max Results** (50 here). The price stays one call.\n- `min_value` in euros, excluding VAT, drops small contracts.",
+        "height": 340,
+        "width": 440
+      },
+      "id": "535891d9-d4d3-515d-aed7-639bc9fe673c",
+      "name": "Note: what to change",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e63a4a47-ff2a-51ef-8d70-d3ee6a6df8a7",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "6a5516e2-96ed-5d7e-980b-1639485e4072",
+      "name": "Every day 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e5768e29-f2d2-5094-8ea5-905896370def",
+              "name": "country",
+              "value": "EE",
+              "type": "string"
+            },
+            {
+              "id": "698aea2f-58be-5817-bac2-81cba0414ffd",
+              "name": "keyword",
+              "value": "ehitus",
+              "type": "string"
+            },
+            {
+              "id": "080884f6-fd96-5350-aa0c-2963f606ea29",
+              "name": "since",
+              "value": "={{ $now.startOf('month').toISODate() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7e282bb9-21c2-55a2-bc35-ffaaec13ef3c",
+      "name": "Keyword and month",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.procurement.contracts"
+        },
+        "argumentsMode": "json",
+        "argumentsJson": "={\n  \"country\": \"{{ $json.country }}\",\n  \"query\": \"{{ $json.keyword }}\",\n  \"since\": \"{{ $json.since }}\"\n}",
+        "options": {
+          "maxResults": 50,
+          "maxCostUsd": 0.01,
+          "tag": "n8n-contract-winners"
+        }
+      },
+      "id": "7f529ae9-2299-56dd-8f87-57c9cb3514e6",
+      "name": "Ahel: contracts won",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      },
+      "id": "4915e96c-0edd-5ca5-a687-ddc80a214223",
+      "name": "One item per award",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8c58dbb4-137a-5e56-85be-93c4fff6a552",
+              "name": "contract_key",
+              "value": "={{ $json.notice_id }}#{{ $json.lot || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3e899a89-ea7c-5452-8224-d1870b8b3c4a",
+              "name": "notice_id",
+              "value": "={{ $json.notice_id }}",
+              "type": "string"
+            },
+            {
+              "id": "245c783a-1754-5480-ac07-b31fc59adfbd",
+              "name": "title",
+              "value": "={{ $json.lot_title || $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "d538ecd6-1631-54f9-b56a-744ecceab4a8",
+              "name": "winner_name",
+              "value": "={{ $json.winner_name }}",
+              "type": "string"
+            },
+            {
+              "id": "be0592d5-40a7-5d0d-9df0-d102feaae6b3",
+              "name": "winner_registry_code",
+              "value": "={{ $json.winner_registry_code }}",
+              "type": "string"
+            },
+            {
+              "id": "94d77212-910b-5115-8082-af7c52630306",
+              "name": "buyer_name",
+              "value": "={{ $json.buyer_name }}",
+              "type": "string"
+            },
+            {
+              "id": "9324cfab-76ea-518b-9a8a-44c66bceca1f",
+              "name": "value",
+              "value": "={{ $json.value }}",
+              "type": "number"
+            },
+            {
+              "id": "9f57157f-18bb-5607-ab67-6b0531a5ab64",
+              "name": "currency",
+              "value": "={{ $json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "e6f1c7d8-8208-570a-9abb-264d65bc225d",
+              "name": "concluded_on",
+              "value": "={{ $json.concluded_on }}",
+              "type": "string"
+            },
+            {
+              "id": "75ab3534-d9ea-5908-a185-e57c6b709ebb",
+              "name": "cpv_main",
+              "value": "={{ $json.cpv_main }}",
+              "type": "string"
+            },
+            {
+              "id": "fb25031e-e4b6-5185-b502-c7a5939aabfb",
+              "name": "register_page",
+              "value": "={{ $json.register_page }}",
+              "type": "string"
+            },
+            {
+              "id": "87174add-1d25-5011-a353-53f752424835",
+              "name": "keyword",
+              "value": "={{ $('Keyword and month').item.json.keyword }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "53b3ebf7-2839-5b72-b32a-52bc217e1da0",
+      "name": "Shape the row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ee_contract_awards"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "contract_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.contract_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a4b92ba8-61a6-54ec-bf89-d0dd5d6ade63",
+      "name": "Save to ee_contract_awards",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToSummarize": {
+          "values": [
+            {
+              "aggregation": "sum",
+              "field": "value"
+            },
+            {
+              "aggregation": "count",
+              "field": "contract_key"
+            }
+          ]
+        },
+        "fieldsToSplitBy": "winner_name,winner_registry_code",
+        "options": {}
+      },
+      "id": "b295f17f-2b73-57ba-aa66-031e79b6276f",
+      "name": "Total won per company",
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Keyword and month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day 07:00": {
+      "main": [
+        [
+          {
+            "node": "Keyword and month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keyword and month": {
+      "main": [
+        [
+          {
+            "node": "Ahel: contracts won",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ahel: contracts won": {
+      "main": [
+        [
+          {
+            "node": "One item per award",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per award": {
+      "main": [
+        [
+          {
+            "node": "Shape the row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape the row": {
+      "main": [
+        [
+          {
+            "node": "Save to ee_contract_awards",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Total won per company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

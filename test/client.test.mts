@@ -5,10 +5,14 @@ import {
 	AhelApiError,
 	AhelClient,
 	buildCallRequest,
+	checkRecipeId,
+	chunkLines,
 	cleanDomain,
 	coerceArguments,
 	mapQuote,
 	mapRun,
+	placeAnswer,
+	recipeItems,
 	rowArguments,
 	runRows,
 	type AhelRequest,
@@ -138,6 +142,12 @@ describe('argument helpers', () => {
 		assert.equal(cleanDomain(' https://www.Example.com/about?x=1 '), 'example.com');
 	});
 
+	it('maps a dotted path into an earlier answer', () => {
+		assert.deepEqual(rowArguments({ country: 'EE', register: { registry_number: '123' } }, 'country, registry_number=register.registry_number'), {
+			country: 'EE',
+			registry_number: '123',
+		});
+	});
 	it('maps item fields to arguments', () => {
 		const item = { Name: 'Jane Doe', domain: 'example.com', row_number: 4, empty: '' };
 		assert.deepEqual(rowArguments(item, 'full_name=Name, domain'), { full_name: 'Jane Doe', domain: 'example.com' });
@@ -180,6 +190,13 @@ describe('mapRun', () => {
 		const out = mapRun({ ...foundEmail, rows: [{ data: { name: 'A' } }, { data: { name: 'B' } }] });
 		assert.equal(out.name, 'A');
 		assert.deepEqual(out.results, [{ name: 'A' }, { name: 'B' }]);
+	});
+
+	it('puts the fields of a row wrapped twice ({data: {data}}) on the item', () => {
+		const out = mapRun({ ...foundEmail, rows: [{ data: { data: { registry_number: '1', status: 'R' } }, provenance: {} }] });
+		assert.equal(out.registry_number, '1');
+		assert.equal(out.status, 'R');
+		assert.equal(out.data, undefined);
 	});
 
 	it('answers a miss as found false and a released charge as 0', () => {
@@ -257,14 +274,14 @@ describe('AhelClient.run', () => {
 					ledger: { charge_status: 'charged', charged_usd: '0.004' },
 				}),
 			],
-			'GET /api/platform/v2/runs/ex_9/results': [ok({ rows: [{ data: { name: 'Bolt Technology OÜ', registry_code: '12417834' } }] })],
+			'GET /api/platform/v2/runs/ex_9/results': [ok({ rows: [{ data: { name: 'Example OÜ', registry_code: '10000000' } }] })],
 		});
-		const out = await client.run('companies.register.search', { name: 'Bolt', country: 'EE' });
+		const out = await client.run('companies.register.search', { name: 'Example', country: 'EE' });
 		assert.deepEqual(
 			calls.map((c) => c.url.replace('https://ahel.test', '').split('?')[0]),
 			['/api/v1/call/companies.register.search', '/api/platform/v2/runs/ex_9', '/api/platform/v2/runs/ex_9', '/api/platform/v2/runs/ex_9/results'],
 		);
-		assert.equal(out.registry_code, '12417834');
+		assert.equal(out.registry_code, '10000000');
 		assert.equal(out.cost_usd, 0.004);
 		assert.equal(out.provider, 'Ahel registry');
 	});
@@ -357,8 +374,8 @@ describe('AhelClient.search', () => {
 			'GET /api/platform/v2/catalog': [
 				ok({
 					items: [
-						{ id: 'people.email.find', label: 'Find work email', status: 'ready', price_from: '$0.0053174', summary: 'A work email', web_path: '/catalog/people.email.find' },
-						{ id: 'x.posts', label: 'X posts', status: 'coming_soon', status_label: 'Coming soon', price_from: null, summary: null, web_path: null },
+						{ id: 'people.email.find', label: 'Find work email', status: 'ready', price_range: '$0.00055 to $0.0385 / email found', price_from: '$0.00055 / email found', summary: 'A work email', web_path: '/catalog/people.email.find' },
+						{ id: 'x.posts', label: 'X posts', status: 'coming_soon', status_label: 'Coming soon', price_range: null, price_from: null, summary: null, web_path: null },
 					],
 				}),
 			],
@@ -366,13 +383,41 @@ describe('AhelClient.search', () => {
 		const hits = await client.search('email');
 		assert.equal(query(calls[0]).get('q'), 'email');
 		assert.deepEqual(hits, [
-			{ name: 'Find work email (people.email.find)', value: 'people.email.find', description: 'A work email · from $0.0053174', url: 'https://ahel.test/catalog/people.email.find' },
+			{ name: 'Find work email (people.email.find)', value: 'people.email.find', description: 'A work email · $0.00055 to $0.0385 / email found', url: 'https://ahel.test/catalog/people.email.find' },
 			{ name: 'X posts (x.posts) · Coming soon', value: 'x.posts' },
 		]);
+	});
+
+	it('reads an older server that sends only price_from as "from" its price', async () => {
+		const { client } = clientWith({
+			'GET /api/platform/v2/catalog': [ok({ items: [{ id: 'people.email.find', label: 'Find work email', status: 'ready', price_from: '$0.0053174', summary: 'A work email' }] })],
+		});
+		const [hit] = await client.search('email');
+		assert.equal(hit?.description, 'A work email · from $0.0053174');
 	});
 });
 
 describe('runRows', () => {
+	it('puts the answer under one field when asked, keeping the item and earlier answers', async () => {
+		const { client } = clientWith({
+			'GET /api/v1/call/': [(request) => ok({ ...foundEmail, execution_id: `ex_${query(request).get('full_name')}`, rows: [{ data: { email: 'a@example.com', name: 'Answer' } }] })],
+		});
+		const base = { name: 'Asked', cost_usd: 0.5, lookup: { cost_usd: 0.5 } };
+		const { rows } = await runRows(
+			client,
+			1,
+			() => ({ taskId: 'people.email.find', args: { full_name: 'Ann', domain: 'example.com' }, options: {}, base, answerField: 'email_answer' }),
+			1,
+		);
+		assert.equal(rows[0].name, 'Asked');
+		assert.equal(rows[0].cost_usd, 0.5);
+		const answer = rows[0].email_answer as Record<string, unknown>;
+		assert.equal(answer.name, 'Answer');
+		assert.equal(answer.run_id, 'ex_Ann');
+		assert.deepEqual(placeAnswer({ a: 1 }, ' '), { a: 1 });
+		assert.deepEqual(placeAnswer({ a: 1 }, ''), { a: 1 });
+	});
+
 	it('keeps every row in order with its own cost, and a refused row with its error', async () => {
 		const { client } = clientWith({
 			'GET /api/v1/call/': [
@@ -421,5 +466,109 @@ describe('runRows', () => {
 		});
 		assert.equal(rows[0].error_code, 'invalid_arguments');
 		assert.equal(errors.length, 1);
+	});
+});
+
+// ---------------------------------------------------------------- recipes
+
+/** A finished company-list run as POST /recipes/<id>/runs answers it. */
+const finishedRecipe = {
+	recipe: 'company-list',
+	run_id: 'n8n-key-1',
+	state: 'finished',
+	max_cost_usd: '0.5',
+	total_charged_usd: '0.0213',
+	steps: [{ id: 'enrich', title: 'Look up each company', state: 'done', reason: null, charged_usd: '0.0173', done: 2, total: 2 }],
+	columns: ['company', 'industry'],
+	rows: [
+		{ company: 'example.com', industry: 'Software' },
+		{ company: 'example.org', industry: 'Retail' },
+	],
+	next: null,
+};
+
+describe('AhelClient recipes', () => {
+	it('quotes with the inputs only, so nothing runs', async () => {
+		const { client, calls } = clientWith({
+			'POST /api/platform/v2/recipes/local-leads/runs': [
+				ok({
+					recipe: 'local-leads',
+					quote: {
+						steps: [{ id: 'businesses', title: 'List the businesses', runs: 1, max_usd: '0.0099' }],
+						total_max_usd: '0.2',
+						balance_usd: '4.5',
+						covered: true,
+					},
+				}),
+			],
+		});
+		const out = await client.recipeQuote('local-leads', { what: 'dentist', where: 'Leeds', count: 20 });
+		assert.deepEqual(calls[0].body, { inputs: { what: 'dentist', where: 'Leeds', count: 20 } });
+		assert.equal(out.quote_only, true);
+		assert.equal(out.cost_usd, 0.2);
+		assert.equal(out.covered, true);
+		assert.deepEqual(out.steps, [{ id: 'businesses', title: 'List the businesses', runs: 1, max_usd: 0.0099 }]);
+	});
+
+	it('runs under the cap with a run key, then reads a 202 run until it finishes', async () => {
+		const { client, calls, slept } = clientWith({
+			'POST /api/platform/v2/recipes/company-list/runs': [ok({ ...finishedRecipe, state: 'running', rows: [] }, 202)],
+			'POST /api/platform/v2/recipes/company-list/runs/': [ok({ ...finishedRecipe, state: 'running', rows: [] }, 202), ok(finishedRecipe)],
+		});
+		const view = await client.recipeRun('company-list', { companies: ['example.com', 'example.org'] }, 0.5, 60);
+		const posted = calls[0].body as Record<string, unknown>;
+		assert.equal(posted.max_cost_usd, '0.5');
+		assert.match(String(posted.idempotency_key), /^[A-Za-z0-9-]{8,64}$/);
+		assert.equal(calls.length, 3);
+		assert.ok(calls[2].url.endsWith('/api/platform/v2/recipes/company-list/runs/n8n-key-1'));
+		assert.ok(slept.includes(3000));
+		assert.equal(view.state, 'finished');
+	});
+
+	it('refuses to run without a cap, and a bad recipe id, before sending', async () => {
+		const { client, calls } = clientWith({});
+		await assert.rejects(client.recipeRun('company-list', { companies: ['example.com'] }, 0), /Max Total Cost/);
+		assert.throws(() => checkRecipeId('Company List'), AhelApiError);
+		await assert.rejects(client.recipeRead('local-leads', 'short'), /not a recipe run id/);
+		assert.equal(calls.length, 0);
+	});
+
+	it("throws the API's own refusal", async () => {
+		const { client } = clientWith({
+			'POST /api/platform/v2/recipes/company-list/runs': [refused(409, 'refused', 'The price is above max_cost_usd. Nothing was run.')],
+		});
+		await assert.rejects(client.recipeRun('company-list', { companies: ['example.com'] }, 0.01), (error: unknown) => {
+			assert.ok(error instanceof AhelApiError);
+			assert.equal(error.code, 'refused');
+			return true;
+		});
+	});
+
+	it('answers one item per row with the run total, or one item for the run', () => {
+		const split = recipeItems(finishedRecipe);
+		assert.equal(split.length, 2);
+		assert.deepEqual(split[1], {
+			company: 'example.org',
+			industry: 'Retail',
+			recipe: 'company-list',
+			run_id: 'n8n-key-1',
+			state: 'finished',
+			run_cost_usd: 0.0213,
+			max_cost_usd: 0.5,
+			row_index: 1,
+		});
+		const whole = recipeItems(finishedRecipe, false);
+		assert.equal(whole.length, 1);
+		assert.equal((whole[0].rows as unknown[]).length, 2);
+		assert.equal((whole[0].steps as Array<Record<string, unknown>>)[0].charged_usd, 0.0173);
+		const running = recipeItems({ ...finishedRecipe, state: 'running', rows: [] });
+		assert.equal(running.length, 1);
+		assert.equal(running[0].found, false);
+		assert.equal(running[0].state, 'running');
+	});
+
+	it('splits a long list into runs of 25', () => {
+		const parts = chunkLines(Array.from({ length: 60 }, (_, i) => i));
+		assert.deepEqual(parts.map((part) => part.length), [25, 25, 10]);
 	});
 });

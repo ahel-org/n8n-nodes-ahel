@@ -1,0 +1,348 @@
+{
+  "name": "Ahel: qualify a new inbound lead and route it to HubSpot or a sheet",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Talk to us",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company website",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "What do you need?",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aec6e7a0-9d06-576b-86ff-4c9a2c81a978",
+      "name": "Contact form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runTask",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.enrich"
+        },
+        "argumentsMode": "fields",
+        "argumentFields": {
+          "field": [
+            {
+              "name": "domain",
+              "value": "={{ $json['Company website'].replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0] }}"
+            }
+          ]
+        },
+        "options": {
+          "maxCostUsd": 0.02,
+          "tag": "inbound"
+        }
+      },
+      "id": "69764064-31ad-5a61-9c1f-4e4c90d110d3",
+      "name": "Look up the company",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ Number(String($json.employees ?? $json.employee_count ?? 0).replace(/[^0-9].*$/, '')) }}",
+              "rightValue": 10,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b9fb38a8-dd08-5c89-8313-7088350a0b62",
+      "name": "Fits your size?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $('Contact form').item.json['Work email'] }}",
+        "additionalFields": {
+          "firstName": "={{ $('Contact form').item.json['Your name'].split(' ')[0] }}",
+          "lastName": "={{ $('Contact form').item.json['Your name'].split(' ').slice(1).join(' ') }}",
+          "companyName": "={{ $json.name || $('Contact form').item.json['Company website'] }}",
+          "websiteUrl": "={{ $('Contact form').item.json['Company website'] }}",
+          "industry": "={{ $json.industry }}"
+        }
+      },
+      "id": "56565e62-77db-5710-854a-76fefd3704fb",
+      "name": "Add the contact to HubSpot",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales"
+        },
+        "text": "=New lead that fits: {{ $('Contact form').item.json['Your name'] }} at {{ $('Look up the company').item.json.name || $('Contact form').item.json['Company website'] }} ({{ $('Look up the company').item.json.industry }}, {{ $('Look up the company').item.json.employees }} employees). They wrote: {{ $('Contact form').item.json['What do you need?'] }}",
+        "otherOptions": {}
+      },
+      "id": "e000406a-2503-56c5-b5ae-69fcbfd05b1d",
+      "name": "Alert sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Small leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Contact form').item.json['Your name'] }}",
+            "email": "={{ $('Contact form').item.json['Work email'] }}",
+            "website": "={{ $('Contact form').item.json['Company website'] }}",
+            "industry": "={{ $json.industry }}",
+            "employees": "={{ $json.employees }}",
+            "message": "={{ $('Contact form').item.json['What do you need?'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "industry",
+              "displayName": "industry",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employees",
+              "displayName": "employees",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1080d958-3301-58c8-aaf9-19ba25de92b6",
+      "name": "Keep it in a sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        780,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nSomeone fills in your contact form. Ahel looks their company up from its website (industry, size, country). Companies of your size go straight into HubSpot with a Slack alert to sales; the rest are kept in a sheet for later.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 520,
+        "color": 4
+      },
+      "id": "bdaa7b03-4490-5337-8af4-eec9ae4634f6",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your rule\n**Fits your size?** sends companies with 10 or more people to sales. Change the number, or add a condition on industry or country.",
+        "height": 170,
+        "width": 300,
+        "color": 3
+      },
+      "id": "b30ccd7d-15c2-5cf6-a4f2-3ced013f51aa",
+      "name": "Note: Your rule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price\nOne company look-up, capped at $0.02. It is often free. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.",
+        "height": 230,
+        "width": 220
+      },
+      "id": "49aa2f12-e75f-5c61-9786-6eb21e738971",
+      "name": "Note: Price",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Contact form": {
+      "main": [
+        [
+          {
+            "node": "Look up the company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look up the company": {
+      "main": [
+        [
+          {
+            "node": "Fits your size?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fits your size?": {
+      "main": [
+        [
+          {
+            "node": "Add the contact to HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep it in a sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add the contact to HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Alert sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

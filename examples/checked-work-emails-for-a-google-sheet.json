@@ -1,0 +1,270 @@
+{
+  "name": "Ahel: find and check work emails for a Google Sheet of people",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "23609c74-2144-5b12-b441-d8f11d91c364",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "People"
+        },
+        "options": {}
+      },
+      "id": "b53a393a-3249-5b5e-a99d-5bafad80ee68",
+      "name": "Read the people",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "58a12605-c648-5425-b817-0c251427dff0",
+      "name": "Only rows without an email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "recipe",
+        "operation": "runRecipe",
+        "recipe": "checked-emails",
+        "nameField": "full_name",
+        "domainField": "domain",
+        "maxTotalCostUsd": 0.5,
+        "recipeOptions": {
+          "waitSeconds": 600
+        }
+      },
+      "id": "e4307695-4046-5464-af9f-3984bdb41266",
+      "name": "Find and check each email",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "People"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "email": "={{ $json.email }}",
+            "email_check": "={{ $json.email_check }}",
+            "ahel_run": "={{ $json.run_id }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_check",
+              "displayName": "email_check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ahel_run",
+              "displayName": "ahel_run",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "680e264d-07bf-5fdc-bdcf-1afd7625dfbf",
+      "name": "Write each email back",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nYour sheet has a `People` tab with `full_name` and `domain` columns (and empty `email`, `email_check`, `ahel_run` columns). Ahel finds a work email for each person and checks that the address accepts mail. Each answer is written back to its own row.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 520,
+        "color": 4
+      },
+      "id": "7ca3724c-395c-522d-ab36-7ace2c6eddd3",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Price and limits\nThe recipe takes up to 25 people a run; a longer sheet runs in parts of 25, each capped at $0.50 in **Max Total Cost per Run**. You see the price before a run: every Ahel step carries a cap, and a run priced above it does not start. Each item shows what it cost in `cost_usd` or `run_cost_usd`.\n\nA person whose email is not found costs nothing for that lookup.",
+        "height": 240,
+        "width": 440
+      },
+      "id": "d3e92267-e4c0-5c9e-b2b5-7f4939d4d820",
+      "name": "Note: Price and limits",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Good to know\nWork emails are personal data. Use them for relevant B2B outreach, honour opt-outs and follow the rules where you sell, such as the GDPR in the EU.",
+        "height": 200,
+        "width": 300,
+        "color": 3
+      },
+      "id": "60147d8e-9a23-5e74-b6e5-8b0a85538215",
+      "name": "Note: Good to know",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read the people",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the people": {
+      "main": [
+        [
+          {
+            "node": "Only rows without an email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only rows without an email": {
+      "main": [
+        [
+          {
+            "node": "Find and check each email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find and check each email": {
+      "main": [
+        [
+          {
+            "node": "Write each email back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,426 @@
+{
+  "name": "Register facts and figures for a company list",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Register facts and figures for a company list\nOn the 1st of every month (or press **Execute workflow**) each company in **Your companies** is looked up in its business register, then its latest quarterly tax figures (Estonian tax board: employees, turnover, labour taxes) and its latest annual report figures (revenue, assets, staff). One row per company lands in the data table **company_figures**.\n\n**Cost per run: about $0.016 per company** (register search $0.004, tax figures $0.002, annual figures $0.01), so $0.064 for these four. Companies not found are free.",
+        "height": 360,
+        "width": 600,
+        "color": 4
+      },
+      "id": "c8a2ec80-8786-5cd2-98fa-71927d8c4852",
+      "name": "Note: what it does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### What to change\n- **Your companies**: your own list (names or registry codes, with a two-letter country). Tax and annual figures here are Estonian (EE); other countries get the register facts and, where filed (NO), annual figures.\n- Each Ahel step puts its answer under its own field (**Options → Put Answer Under**: `tax`, `annual`), so names like `employees` or `cost_usd` never overwrite each other.\n- **Max Cost per Run** on each Ahel node stops a surprise price.",
+        "height": 360,
+        "width": 460
+      },
+      "id": "535891d9-d4d3-515d-aed7-639bc9fe673c",
+      "name": "Note: what to change",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e63a4a47-ff2a-51ef-8d70-d3ee6a6df8a7",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "4d916c50-790b-5653-bc1d-72174dc030ad",
+      "name": "1st of every month 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Your list: a company name and its country, one per line.\n// Swap this node for a Google Sheet, a CSV file or a webhook later.\nconst companies = [\n  { name: 'Bolt Technology', country: 'EE' },\n  { name: 'Tallinna Vesi', country: 'EE' },\n  { name: 'Eesti Energia', country: 'EE' },\n  { name: 'Telia Eesti', country: 'EE' },\n];\nreturn companies.map((c) => ({ json: { asked_for: c.name, country: c.country } }));"
+      },
+      "id": "083538db-4531-5b0c-b92b-326fa23b9554",
+      "name": "Your companies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runList",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.register.search"
+        },
+        "fieldMapping": "name=asked_for, country",
+        "keepInputFields": true,
+        "parallelRuns": 2,
+        "options": {
+          "maxResults": 1,
+          "maxCostUsd": 0.02,
+          "tag": "n8n-company-list"
+        }
+      },
+      "id": "89336b7d-0fd9-5af7-9222-805aa5d22473",
+      "name": "Ahel: find in register",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runList",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.tax.quarterly"
+        },
+        "fieldMapping": "country, registry_number",
+        "keepInputFields": true,
+        "parallelRuns": 2,
+        "options": {
+          "maxResults": 1,
+          "maxCostUsd": 0.01,
+          "tag": "n8n-company-list",
+          "answerField": "tax"
+        }
+      },
+      "id": "da551f00-fec5-5a13-8eaf-c40f49990ae9",
+      "name": "Ahel: tax figures",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "action",
+        "operation": "runList",
+        "task": {
+          "__rl": true,
+          "mode": "id",
+          "value": "companies.financials.annual"
+        },
+        "fieldMapping": "country, registry_number",
+        "keepInputFields": true,
+        "parallelRuns": 2,
+        "options": {
+          "maxResults": 1,
+          "maxCostUsd": 0.02,
+          "tag": "n8n-company-list",
+          "answerField": "annual"
+        }
+      },
+      "id": "b8843828-f720-5364-9e8c-a6fbf11a910a",
+      "name": "Ahel: annual figures",
+      "type": "n8n-nodes-ahel.ahel",
+      "typeVersion": 1,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2316597c-bfa9-5917-8216-46566e3d9dca",
+              "name": "registry_code",
+              "value": "={{ $json.registry_number || $json.registry_code }}",
+              "type": "string"
+            },
+            {
+              "id": "f5b74ea6-c7b8-5062-bf93-6f12ef7a65d9",
+              "name": "asked_for",
+              "value": "={{ $json.asked_for }}",
+              "type": "string"
+            },
+            {
+              "id": "d1496042-08e8-546c-826b-51a7b5ef3cf6",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "d14629d0-682f-5ffe-ae9b-d741964664fa",
+              "name": "legal_form",
+              "value": "={{ $json.legal_form_label }}",
+              "type": "string"
+            },
+            {
+              "id": "b753d893-23d0-5cbc-81a9-52f821fbd394",
+              "name": "status",
+              "value": "={{ $json.status_label }}",
+              "type": "string"
+            },
+            {
+              "id": "5b5e2001-f918-53ec-b4ac-3d5128e38bd7",
+              "name": "founded",
+              "value": "={{ $json.founded_date }}",
+              "type": "string"
+            },
+            {
+              "id": "9fc8f773-c7db-5f9a-b7a4-380475736f86",
+              "name": "city",
+              "value": "={{ $json.city }}",
+              "type": "string"
+            },
+            {
+              "id": "2229f21a-3745-5995-a82a-6bafe8ec850c",
+              "name": "activity",
+              "value": "={{ $json.tax?.activity }}",
+              "type": "string"
+            },
+            {
+              "id": "02c981e1-5e42-5298-9ef3-470ca29252cc",
+              "name": "tax_year",
+              "value": "={{ $json.tax?.year }}",
+              "type": "number"
+            },
+            {
+              "id": "4b33dcef-9d67-5532-b2ad-f9a8bc387652",
+              "name": "latest_quarter",
+              "value": "={{ (Object.entries($json.tax?.employees || {}).filter(([, v]) => v !== null).pop() || [null])[0] }}",
+              "type": "string"
+            },
+            {
+              "id": "557d8b7b-b7ef-525f-85ab-560033ec88b1",
+              "name": "employees_latest_quarter",
+              "value": "={{ (Object.entries($json.tax?.employees || {}).filter(([, v]) => v !== null).pop() || [null, null])[1] }}",
+              "type": "number"
+            },
+            {
+              "id": "5135fcae-402b-59f4-a479-2ec29e52f0cd",
+              "name": "turnover_latest_quarter",
+              "value": "={{ (Object.entries($json.tax?.turnover || {}).filter(([, v]) => v !== null).pop() || [null, null])[1] }}",
+              "type": "number"
+            },
+            {
+              "id": "cba16aa3-a338-54d7-b97c-b525692a9f0d",
+              "name": "labour_taxes_latest_quarter",
+              "value": "={{ (Object.entries($json.tax?.labour_taxes || {}).filter(([, v]) => v !== null).pop() || [null, null])[1] }}",
+              "type": "number"
+            },
+            {
+              "id": "43ccedf1-b9e0-5e87-b600-e7dc4e733901",
+              "name": "annual_period_end",
+              "value": "={{ $json.annual?.period_end }}",
+              "type": "string"
+            },
+            {
+              "id": "92070b6a-86eb-5cef-87b7-9021f4becaf2",
+              "name": "revenue",
+              "value": "={{ $json.annual?.revenue }}",
+              "type": "number"
+            },
+            {
+              "id": "7c25dfdf-a874-571a-b440-6251d1d6ec75",
+              "name": "assets",
+              "value": "={{ $json.annual?.assets }}",
+              "type": "number"
+            },
+            {
+              "id": "5e089c1e-cb62-54d1-8cba-b31425a9472c",
+              "name": "annual_employees",
+              "value": "={{ $json.annual?.employees }}",
+              "type": "number"
+            },
+            {
+              "id": "9f57157f-18bb-5607-ab67-6b0531a5ab64",
+              "name": "currency",
+              "value": "={{ $json.annual?.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "b37a3763-84f6-53b7-8081-a55f1ca9f4bc",
+              "name": "cost_usd",
+              "value": "={{ Math.round(((($json.cost_usd || 0) + ($json.tax?.cost_usd || 0) + ($json.annual?.cost_usd || 0))) * 1e6) / 1e6 }}",
+              "type": "number"
+            },
+            {
+              "id": "80a7724e-9ce2-56dc-88c1-5326674bb5f8",
+              "name": "checked_on",
+              "value": "={{ $now.toISODate() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "53b3ebf7-2839-5b72-b32a-52bc217e1da0",
+      "name": "Shape the row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "company_figures"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "registry_code",
+              "condition": "eq",
+              "keyValue": "={{ $json.registry_code }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "926f00a5-2319-5ce8-891d-b8329d313534",
+      "name": "Save to company_figures",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Your companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1st of every month 06:00": {
+      "main": [
+        [
+          {
+            "node": "Your companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your companies": {
+      "main": [
+        [
+          {
+            "node": "Ahel: find in register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ahel: find in register": {
+      "main": [
+        [
+          {
+            "node": "Ahel: tax figures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ahel: tax figures": {
+      "main": [
+        [
+          {
+            "node": "Ahel: annual figures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ahel: annual figures": {
+      "main": [
+        [
+          {
+            "node": "Shape the row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape the row": {
+      "main": [
+        [
+          {
+            "node": "Save to company_figures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

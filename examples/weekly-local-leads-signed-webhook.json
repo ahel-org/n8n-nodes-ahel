@@ -1,0 +1,352 @@
+{
+  "name": "Ahel: weekly local leads delivered to n8n by a signed webhook",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c8f503c9-7057-54b9-89dc-9b7f5bc9cdcf",
+      "name": "Run once to start the schedule",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ahel.ai/api/platform/v2/recipes/local-leads/schedules",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ahelApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"inputs\": {\n    \"what\": \"dentist\",\n    \"where\": \"Leeds, UK\",\n    \"count\": 50\n  },\n  \"max_cost_usd\": \"0.50\",\n  \"every\": \"week\",\n  \"run_now\": true,\n  \"webhook_url\": \"https://YOUR-N8N-HOST/webhook/ahel-local-leads\"\n}",
+        "options": {}
+      },
+      "id": "e7482d57-1ffe-5488-9e3c-5e66c8959eb2",
+      "name": "Create the weekly schedule",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ahel-local-leads",
+        "options": {}
+      },
+      "id": "1f0cb714-600a-592b-aad5-87c08045e31e",
+      "name": "Ahel sends the rows",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        420
+      ],
+      "webhookId": "159df730-f38b-517a-b057-d346e4a5c4b3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "secret",
+              "value": "whsec_PASTE_THE_SIGNING_SECRET_HERE",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "af55c50b-ed5c-5304-a04b-9c94f7af4012",
+      "name": "Your signing secret",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ String($json.headers['x-ahel-signature'] || '').split(',')[0].replace('t=', '') + '.' + JSON.stringify($json.body) }}",
+        "dataPropertyName": "expected",
+        "secret": "={{ $json.secret }}",
+        "encoding": "hex"
+      },
+      "id": "ababb66e-e1b1-5dbb-bfbb-503939b63c40",
+      "name": "Sign the body",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        520,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.expected }}",
+              "rightValue": "={{ String($json.headers['x-ahel-signature'] || '').split('v1=')[1] }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ Math.abs(Date.now() / 1000 - Number(String($json.headers['x-ahel-signature'] || '').split(',')[0].replace('t=', ''))) }}",
+              "rightValue": 300,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8417234-b152-56de-8184-3d2659329436",
+      "name": "Signed by Ahel?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.rows",
+        "options": {}
+      },
+      "id": "73e2eac3-dd2a-5c77-b9f9-71f58d97252b",
+      "name": "One item per business",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Weekly leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "ae5b4210-da70-5699-b7aa-58430bb9b023",
+      "name": "Add rows to the sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1300,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "text": "=This week's local leads are in the sheet: {{ $input.all().length }} businesses.",
+        "otherOptions": {}
+      },
+      "id": "74568f59-a8b7-580c-a45d-28a140b75999",
+      "name": "Tell the team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1560,
+        340
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "d4fa18f3-e8dc-5d63-8607-abc72e6a056b",
+      "name": "Not signed: ignore it",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What this does\nAhel runs the local leads recipe once a week on its own and posts the finished rows to this workflow. n8n only has to listen: no polling, no schedule here.\n\n**Before the first run**\n1. Install the community node `n8n-nodes-ahel` (0.2.0 or later): Settings, Community nodes.\n2. Create an API key at https://ahel.ai/app/settings/organization?tab=keys and add it as an **Ahel API** credential.\n3. Open each node with a warning and pick your own credential.",
+        "height": 320,
+        "width": 520,
+        "color": 4
+      },
+      "id": "a8f975e5-8eb7-580b-a160-6ecdee72fff5",
+      "name": "Note: What this does",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Once: start the schedule\n1. Activate this workflow so the webhook address works, and copy its Production URL.\n2. In **Create the weekly schedule**, put that URL in `webhook_url`, and your kind of business, place and count in `inputs`.\n3. Run **Run once to start the schedule** one time. The answer holds `signing_secret`: paste it into **Your signing secret**.\n\n`max_cost_usd` is the most one weekly run may cost. A run priced above it does not start.",
+        "height": 360,
+        "width": 520
+      },
+      "id": "f6cdf449-12a0-5e56-84f3-e7f6558e708a",
+      "name": "Note: Once: start the schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Every week: check, then save\nEach delivery carries an `X-Ahel-Signature` header. **Sign the body** and **Signed by Ahel?** check it is really from Ahel and less than five minutes old; anything else is ignored. Then every business becomes a row in the `Weekly leads` tab.\n\nTo stop it: DELETE https://ahel.ai/api/platform/v2/recipes/schedules/<schedule_id> with the same credential.",
+        "height": 260,
+        "width": 560
+      },
+      "id": "4759de09-20a2-5d77-8c0e-204d70453a6f",
+      "name": "Note: Every week: check, then save",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        620
+      ]
+    }
+  ],
+  "connections": {
+    "Run once to start the schedule": {
+      "main": [
+        [
+          {
+            "node": "Create the weekly schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ahel sends the rows": {
+      "main": [
+        [
+          {
+            "node": "Your signing secret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your signing secret": {
+      "main": [
+        [
+          {
+            "node": "Sign the body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the body": {
+      "main": [
+        [
+          {
+            "node": "Signed by Ahel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signed by Ahel?": {
+      "main": [
+        [
+          {
+            "node": "One item per business",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not signed: ignore it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per business": {
+      "main": [
+        [
+          {
+            "node": "Add rows to the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add rows to the sheet": {
+      "main": [
+        [
+          {
+            "node": "Tell the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
